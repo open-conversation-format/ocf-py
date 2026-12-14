@@ -237,7 +237,8 @@ def _print_status(config: SyncConfig) -> int:
     print(f"archive      {config.archive}")
     print(f"markdown     {config.archive_md or '-'}")
     if config.meili_url:
-        key = "API key set" if config.resolved_key() else "NO API KEY - indexing skipped"
+        found, source = config.key_with_source()
+        key = f"API key from {source}" if found else "NO API KEY - indexing skipped"
         print(f"index        {config.meili_url} {config.index_name} ({key})")
     else:
         print("index        -")

@@ -16,7 +16,10 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%h/ocf-py
-# MEILI_MASTER_KEY=... (mode 600); without it indexing is skipped and caught up later
+# MEILI_MASTER_KEY=...; without it indexing is skipped and caught up later.
+# /etc/ocf/ocf-sync.env: managed by root (e.g. mode 640 root:<user>);
+# %h/.config/ocf/ocf-sync.env: the user's own (mode 600), wins if both set it.
+EnvironmentFile=-/etc/ocf/ocf-sync.env
 EnvironmentFile=-%h/.config/ocf/ocf-sync.env
 Environment=PYTHONUNBUFFERED=1
 ExecStart=%h/ocf-py/.venv/bin/ocf sync

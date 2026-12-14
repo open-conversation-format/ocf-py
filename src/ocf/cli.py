@@ -935,13 +935,11 @@ def _cmd_index(args: argparse.Namespace) -> int:
         print("error: --recovered requires --from-archive", file=sys.stderr)
         return 2
 
-    # Connect. Key: --key, MEILI_MASTER_KEY, else the key OCF Sync keeps
-    # in the system credential store for this URL.
-    api_key = args.key or os.environ.get("MEILI_MASTER_KEY") or ""
-    if not api_key:
-        from ocf.sync import secrets
+    # Connect. Key: --key, OCF Sync's credential store entry for this URL,
+    # MEILI_MASTER_KEY, the Linux service's environment files.
+    from ocf.sync import secrets
 
-        api_key = secrets.get_key(args.url) or ""
+    api_key = secrets.find_key(args.url, args.key)[0]
     try:
         client = meilisearch.Client(args.url, api_key)
         client.health()

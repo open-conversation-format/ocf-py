@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -76,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
                          "<today>-codex-imports).")
     ap.add_argument("--apply", action="store_true", help="Move the files (default: list only).")
     ap.add_argument("--url", help="Meilisearch URL: also delete the documents' chunks.")
-    ap.add_argument("--key", help="API key (default: MEILI_MASTER_KEY, else OCF Sync's stored key).")
+    ap.add_argument("--key", help="API key (default: as ocf sync finds it, see ocf.sync.secrets).")
     ap.add_argument("--index-name", default="ocf-sessions")
     args = ap.parse_args(argv)
 
@@ -113,11 +112,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"moved {len(moved_docs)} documents to {attic} (see MOVES.tsv)")
 
     if args.url:
-        key = args.key or os.environ.get("MEILI_MASTER_KEY") or ""
-        if not key:
-            from ocf.sync import secrets
+        from ocf.sync import secrets
 
-            key = secrets.get_key(args.url) or ""
+        key = secrets.find_key(args.url, args.key)[0]
         removed = remove_from_index(args.url, key, args.index_name, moved_docs)
         print(f"removed {removed} chunks from {args.index_name}")
     else:

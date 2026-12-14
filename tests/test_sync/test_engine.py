@@ -400,3 +400,27 @@ def test_session_reclassified_while_running_gets_the_new_label(tmp_path: Path) -
     assert [(a.kind, a.tool) for a in written] == [("updated", "fake-app")]
     assert label() == "fake-app"
     assert _App.refreshed >= 3  # once per scan
+
+
+def test_key_lookup_order_and_env_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ocf.sync import secrets
+
+    monkeypatch.setattr(secrets, "get_key", lambda url: None)
+    monkeypatch.delenv("MEILI_MASTER_KEY", raising=False)
+    user_file, etc_file = tmp_path / "user.env", tmp_path / "etc.env"
+    monkeypatch.setattr(secrets, "env_files", lambda: [user_file, etc_file])
+    assert secrets.find_key("http://m") == ("", "")
+
+    etc_file.write_text("# comment\nMEILI_MASTER_KEY='from-etc'\n", encoding="utf-8")
+    assert secrets.find_key("http://m") == ("from-etc", str(etc_file))
+    user_file.write_text("#MEILI_MASTER_KEY=commented\nexport MEILI_MASTER_KEY=from-user\n",
+                         encoding="utf-8")
+    assert secrets.find_key("http://m") == ("from-user", str(user_file))
+
+    monkeypatch.setenv("MEILI_MASTER_KEY", "from-env")
+    assert secrets.find_key("http://m")[1] == "MEILI_MASTER_KEY"
+    monkeypatch.setattr(secrets, "get_key", lambda url: "stored")
+    assert secrets.find_key("http://m") == ("stored", "credential store")
+    assert secrets.find_key("http://m", "given") == ("given", "--key")
+    config = SyncConfig(archive=tmp_path, meili_url="http://m")
+    assert config.key_with_source() == ("stored", "credential store")

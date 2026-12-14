@@ -82,13 +82,15 @@ class SyncConfig:
     # -- derived -------------------------------------------------------
 
     def resolved_key(self) -> str:
-        """API key: given for this run, else the credential store, else
-        ``MEILI_MASTER_KEY``. Empty if none is set."""
-        if self.meili_key:
-            return self.meili_key
+        """API key, empty if none is set; lookup order in ocf.sync.secrets."""
+        return self.key_with_source()[0]
+
+    def key_with_source(self) -> tuple[str, str]:
+        """``(key, where it came from)``, e.g. the credential store or an
+        environment file of the Linux service."""
         from ocf.sync import secrets
 
-        return secrets.get_key(self.meili_url) or os.environ.get("MEILI_MASTER_KEY") or ""
+        return secrets.find_key(self.meili_url, self.meili_key)
 
     def index_configured(self) -> bool:
         """A Meilisearch URL is set (indexing wanted)."""

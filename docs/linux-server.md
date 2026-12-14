@@ -92,6 +92,16 @@ with document add/delete, index creation and settings rights is cleaner than
 the master key. Without a key the sync archives and renders, warns, and
 indexes the waiting sessions once the key is there and the service restarted.
 
+Where root should manage the key instead, put the same line into
+`/etc/ocf/ocf-sync.env`, readable by the agents' user only
+(`chown root:agents`, `chmod 640`). The service loads both files; the one in
+`~/.config/ocf/` wins when both set the key. ocf-py reads these files too, so
+shell commands (`ocf sync --status`, `ocf sync --once`, `ocf index`) use the
+same key as the service. `ocf sync --status` names the source, e.g.
+`API key from /home/agents/.config/ocf/ocf-sync.env`. Lookup order: `--key`,
+the credential store (desktop), `MEILI_MASTER_KEY`, the user's file,
+`/etc/ocf/ocf-sync.env`.
+
 ## 4. The sync service
 
 ```bash
@@ -196,7 +206,7 @@ exporters README explains why.
 
 | Symptom | Cause / fix |
 | --- | --- |
-| "Search index skipped: no API key" | `MEILI_MASTER_KEY` missing in `~/.config/ocf/ocf-sync.env`; set it, `systemctl --user restart ocf-sync`. Waiting sessions are indexed then. |
+| "Search index skipped: no API key" | `MEILI_MASTER_KEY` missing in `~/.config/ocf/ocf-sync.env` (or `/etc/ocf/ocf-sync.env`); set it, `systemctl --user restart ocf-sync`. Waiting sessions are indexed then. `ocf sync --status` shows which source it found. |
 | "Archive not reachable" | `~/ocf/archive` missing or not mounted; the sync retries every round. |
 | `systemctl --user` fails over ssh | `export XDG_RUNTIME_DIR=/run/user/$(id -u)`; linger enabled? |
 | A session is missing on the desktop | Check `ls ~/ocf/archive`, then `rclone lsf gdrive:ocf-archive`; the desktop Drive client may still be downloading. |
