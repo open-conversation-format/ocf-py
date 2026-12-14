@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import sqlite3
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -107,8 +109,10 @@ class CodexAdapter(SourceAdapter):
         *,
         session_index_path_override: Path | None = None,
         include_imports: bool = False,
+        state_db_override: Path | None = None,
     ) -> None:
         self._index_path_override = session_index_path_override
+        self._state_db_override = state_db_override
         self.include_imports = include_imports
         """Also export threads that Codex Desktop imported from another
         agent (its "external agent import": Claude Code sessions copied
@@ -170,7 +174,19 @@ class CodexAdapter(SourceAdapter):
             validate=validate,
             include_imports=self.include_imports,
             import_registry=self._import_registry(),
+            thread_names=self._thread_names(),
         )
+
+    def _thread_names(self) -> dict[str, str]:
+        """Thread id -> name from Codex's ``state_<n>.sqlite`` (cached until
+        refresh()). Paginated rollouts no longer carry
+        ``thread_name_updated`` and many threads are missing from
+        ``session_index.jsonl``; the threads table has them all."""
+        key = "__state_thread_names__"
+        if key not in self._index_cache:
+            db = self._state_db_override or find_state_db(codex_sessions_dir().parent)
+            self._index_cache[key] = load_thread_names(db) if db else {}
+        return self._index_cache[key]
 
     def _import_registry(self) -> dict[str, dict[str, Any]]:
         """``imported_thread_id`` -> record from Codex Desktop's
@@ -199,6 +215,8 @@ class CodexAdapter(SourceAdapter):
                 md = row.get("model")
                 if isinstance(md, str) and md:
                     model = md
+            if title is None:
+                title = self._thread_names().get(session_id)
 
         # Parse created_at from filename: rollout-<ISO>-<UUID>.jsonl
         name = Path(_rollout_name(source)).stem  # e.g. rollout-2026-04-26T10-00-00-<uuid>
@@ -415,6 +433,56 @@ IMPORT_TURN_PREFIX = "external-import-turn"
 IMPORT_REGISTRY_NAME = "external_agent_session_imports.json"
 
 
+STATE_DB_PATTERN = re.compile(r"^state_(\d+)\.sqlite$")
+TITLE_MAX = 100
+
+
+def find_state_db(codex_home: Path) -> Path | None:
+    """The newest ``state_<n>.sqlite`` in the Codex home (state_5 in 2026-12)."""
+    best: tuple[int, Path] | None = None
+    try:
+        entries = list(Path(codex_home).iterdir())
+    except OSError:
+        return None
+    for path in entries:
+        m = STATE_DB_PATTERN.match(path.name)
+        if m and (best is None or int(m.group(1)) > best[0]):
+            best = (int(m.group(1)), path)
+    return best[1] if best else None
+
+
+def load_thread_names(db: Path) -> dict[str, str]:
+    """Thread id -> display name from the ``threads`` table.
+
+    ``name`` is the thread's name (set by Codex or renamed by the user).
+    Without one, Codex's ``title`` is just the first user message, often
+    paragraphs long; its first line, clipped, serves as the title then.
+    """
+    try:
+        con = sqlite3.connect(f"file:{Path(db).as_posix()}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    try:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(threads)")}
+        if "id" not in cols:
+            return {}
+        name_col = "name" if "name" in cols else "NULL"
+        title_col = "title" if "title" in cols else "NULL"
+        rows = con.execute(f"SELECT id, {name_col}, {title_col} FROM threads").fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        con.close()
+    out: dict[str, str] = {}
+    for tid, name, title in rows:
+        if isinstance(name, str) and name.strip():
+            out[tid] = name.strip()
+        elif isinstance(title, str) and title.strip():
+            line = title.strip().splitlines()[0].strip()
+            out[tid] = line if len(line) <= TITLE_MAX else line[: TITLE_MAX - 3].rstrip() + "..."
+    return out
+
+
 def load_import_registry(path: Path | None = None) -> dict[str, dict[str, Any]]:
     """Codex Desktop's record of imported threads, keyed by thread id."""
     path = path or codex_sessions_dir().parent / IMPORT_REGISTRY_NAME
@@ -449,6 +517,7 @@ def _convert_codex_session(
     validate: bool,
     include_imports: bool = True,
     import_registry: dict[str, dict[str, Any]] | None = None,
+    thread_names: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Pure function: Codex rollout file -> OCF document dict."""
     events = list(iter_jsonl_tailsafe(source))
@@ -491,6 +560,8 @@ def _convert_codex_session(
                 tn = p.get("thread_name")
                 if isinstance(tn, str) and tn:
                     title = tn
+    if not title:
+        title = (thread_names or {}).get(session_id)
 
     messages: list[dict[str, Any]] = []
     current_model: str | None = None

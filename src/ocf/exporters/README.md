@@ -255,9 +255,15 @@ Storage changes seen with Codex Desktop's bundled 0.163 (2026-10; the
   `compacted` (its `replacement_history` duplicates earlier items),
   `response_item:additional_tools`, and since 0.165 also
   `response_item:compaction` (only `encrypted_content`, unreadable).
-  Titles still come from
-  `~/.codex/session_index.jsonl`; `state_5.sqlite` (`threads` table)
-  holds the same titles plus `rollout_path`.
+  Titles: `~/.codex/session_index.jsonl` (`thread_name`) and the
+  rollout's `thread_name_updated` events come first, but paginated
+  rollouts no longer write the event, and in 2026-12 the index listed
+  only 13 of 68 threads. The adapter therefore falls back to the newest
+  `state_<n>.sqlite`, table `threads`: `name` (set by Codex, e.g.
+  "Guardian review" for auto-review threads, or renamed by the user),
+  else the first line of `title`, clipped to 100 characters (`title` is
+  just the first user message when there is no name). Archived sessions
+  from before the fix: `scripts/refresh_untitled.py`.
 
 | Project | URL | Notes |
 | --- | --- | --- |

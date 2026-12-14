@@ -422,6 +422,33 @@ class SyncEngine:
             self._settle()
             return produced
 
+    def resync(self, sources: dict[str, list[Path]]) -> list[Activity]:
+        """Convert these sources again even if they did not change, then
+        render and index them like a normal write.
+
+        For adapter fixes that change the result of unchanged sessions
+        (e.g. a title source added). The newer-archive guard still applies;
+        identical results are not rewritten. A one-off run: no "started"
+        entry and no machine status update, so a running app or service on
+        the same machine keeps its own status.
+        """
+        with self._lock:
+            now = self.clock()
+            if not self.archive.is_dir():
+                self._problem("archive", f"Archive not reachable: {self.archive}")
+                self._settle()
+                return []
+            self._seed_manifests()
+            written: list[_Written] = []
+            for tool, srcs in sources.items():
+                if tool not in self.adapters or not srcs:
+                    continue
+                self._reconvert.update(str(s) for s in srcs)
+                written.extend(self._export(tool, srcs))
+            produced = self._finish(written, now) if written else []
+            self._settle()
+            return produced
+
     # -- scan + debounce ---------------------------------------------------
 
     def _scan(self, tool: str, adapter: SourceAdapter, now: float, force: bool) -> None:

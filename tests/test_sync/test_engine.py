@@ -424,3 +424,18 @@ def test_key_lookup_order_and_env_files(tmp_path: Path, monkeypatch: pytest.Monk
     assert secrets.find_key("http://m", "given") == ("given", "--key")
     config = SyncConfig(archive=tmp_path, meili_url="http://m")
     assert config.key_with_source() == ("stored", "credential store")
+
+
+def test_resync_rewrites_unchanged_sources(tmp_path: Path) -> None:
+    s = _Setup(tmp_path, quiet=30)
+    src = s.session(SID_A, 1)
+    s.tick()
+    ocf = s.archive / f"{SID_A}.ocf.json"
+    doc = json.loads(ocf.read_text(encoding="utf-8"))
+    doc["conversation"]["title"] = None  # archived by an older adapter
+    ocf.write_text(json.dumps(doc), encoding="utf-8")
+    assert s.tick(60) == []  # unchanged source: the sync leaves it alone
+
+    written = s.engine.resync({"claude-code-cli": [src]})
+    assert [(a.kind, a.doc) for a in written] == [("updated", SID_A)]
+    assert json.loads(ocf.read_text(encoding="utf-8"))["conversation"]["title"]
