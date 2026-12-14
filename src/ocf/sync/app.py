@@ -280,7 +280,7 @@ class SyncApp:
         self.show_info = tk.BooleanVar(value=True)
         ttk.Checkbutton(foot, text="Show system messages", variable=self.show_info,
                         command=self._refill_activity).pack(side="left")
-        self.autostart_var = tk.BooleanVar(value=system.autostart_enabled())
+        self.autostart_var = tk.BooleanVar(value=bool(system.autostart_enabled()))
         if sys.platform == "win32":
             ttk.Checkbutton(foot, text="Start at login", variable=self.autostart_var,
                             command=self._toggle_autostart).pack(side="left", padx=(16, 0))

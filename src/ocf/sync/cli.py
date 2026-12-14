@@ -120,6 +120,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
     config = resolve_config(args)
     if args.status:
         return _print_status(config)
+    if args.save and not args.once:
+        # Setting up is its own step; the continuous run is started by
+        # 'ocf sync', 'ocf app' or the service manager.
+        print("start the sync with: ocf sync (or ocf app, or the systemd service)")
+        return 0
     # A continuous run waits for an unreachable archive (cloud drive not
     # mounted yet); a single round needs it now.
     problem = _check(config, need_archive=args.once)
@@ -240,7 +245,7 @@ def _print_status(config: SyncConfig) -> int:
           f"{'' if 'codex' not in config.tools else ', Codex imports ' + ('on' if config.codex_imports else 'off')}")
     print(f"timing       scan every {config.interval:g}s, write after {config.quiet:g}s quiet, "
           f"at most every {config.max_delay:g}s")
-    print(f"autostart    {'on' if autostart_enabled() else 'off'}")
+    print(f"autostart    {autostart_enabled() or 'off'}")
     if config.archive is None:
         return 0
     print(f"state dir    {config.state_dir()}")

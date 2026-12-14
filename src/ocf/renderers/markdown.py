@@ -42,6 +42,7 @@ _PLATFORM_DISPLAY: dict[str, str] = {
     "codex": "Codex",
     "claude": "Claude",
     "chatgpt": "ChatGPT",
+    "antigravity": "Antigravity",
 }
 
 _ASSISTANT_LABEL: dict[str, str] = {
@@ -50,6 +51,7 @@ _ASSISTANT_LABEL: dict[str, str] = {
     "codex": "Codex",
     "claude": "Claude",
     "chatgpt": "ChatGPT",
+    "antigravity": "Gemini",
 }
 
 

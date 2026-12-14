@@ -60,6 +60,7 @@ PUSH_BATCH = 200
 
 def build_adapters(tools: list[str], *, codex_imports: bool = False) -> dict[str, SourceAdapter]:
     """Adapter instances for the given CLI tool names."""
+    from ocf.exporters.antigravity import AntigravityAdapter
     from ocf.exporters.chatgpt import ChatGPTAdapter
     from ocf.exporters.claude_ai import ClaudeAiAdapter
     from ocf.exporters.claude_code import (
@@ -78,6 +79,7 @@ def build_adapters(tools: list[str], *, codex_imports: bool = False) -> dict[str
         "claude-cowork-app": ClaudeCoworkAppAdapter,
         "codex": CodexAdapter,
         "cursor": CursorAdapter,
+        "antigravity": AntigravityAdapter,
     }
     unknown = [t for t in tools if t not in registry]
     if unknown:
@@ -335,8 +337,8 @@ class SyncEngine:
             if self.status.index == "no-key":
                 self._emit(Activity(
                     "warning", "Search index skipped: no API key",
-                    detail="sessions are archived and wait for the index; "
-                    "set the key in Settings",
+                    detail="sessions are archived and wait for the index; set the "
+                    "key in the app's Settings or as MEILI_MASTER_KEY",
                 ))
             if self.archive.is_dir():
                 self._seed_manifests()

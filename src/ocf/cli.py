@@ -55,6 +55,7 @@ from ocf.exporters._base import (
     export_all as _export_all_generic,
 )
 from ocf.exporters._common import ExportResult
+from ocf.exporters.antigravity import AntigravityAdapter
 from ocf.exporters.chatgpt import ChatGPTAdapter
 from ocf.exporters.claude_ai import ClaudeAiAdapter
 from ocf.exporters.claude_code import (
@@ -142,6 +143,7 @@ _TOOLS: dict[str, _AdapterShim] = {
     "claude-code-app": _AdapterShim(ClaudeCodeAppAdapter()),
     "claude-cowork-app": _AdapterShim(ClaudeCoworkAppAdapter()),
     "cursor": _AdapterShim(CursorAdapter()),
+    "antigravity": _AdapterShim(AntigravityAdapter()),
 }
 
 

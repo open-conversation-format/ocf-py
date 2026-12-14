@@ -1,0 +1,18 @@
+# Copies this machine's OCF archive and Markdown to the shared archive on
+# Google Drive (rclone remote "gdrive", set up with: rclone config).
+#
+# COPY, never sync: the shared folders hold every other machine's sessions
+# too; "rclone sync" would delete them. Each session file has one writer,
+# so copying this machine's files up is safe.
+#
+# Install next to ocf-sync.service, then:
+#   systemctl --user enable --now ocf-archive-push.timer
+
+[Unit]
+Description=OCF Sync - copy this machine's archive to Google Drive
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rclone copy %h/ocf/archive gdrive:ocf-archive --log-level NOTICE
+ExecStart=/usr/bin/rclone copy %h/ocf/archive-md gdrive:ocf-archive-md --log-level NOTICE

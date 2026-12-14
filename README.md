@@ -85,7 +85,7 @@ ocf sync [--archive DIR] [--md DIR] [--url URL] [--key KEY] [--index-name NAME]
 ocf app  [same settings] [--show] [--autostart on|off]
 ```
 
-`<tool>` is one of `chatgpt` (downloaded ChatGPT exports), `claude-ai` (claude.ai data exports), `claude-code-cli`, `claude-code-app` (Desktop app sessions), `claude-cowork-app` (Desktop background agents), `codex`, `cursor`.
+`<tool>` is one of `chatgpt` (downloaded ChatGPT exports), `claude-ai` (claude.ai data exports), `claude-code-cli`, `claude-code-app` (Desktop app sessions), `claude-cowork-app` (Desktop background agents), `codex`, `cursor`, `antigravity` (Google Antigravity IDE, CLI and ACP harnesses such as T3 Code).
 
 `--source` is polymorphic: pass a UUID, a path to a file/directory, or a fuzzy title query.
 
@@ -138,6 +138,25 @@ How it behaves:
 - Codex Desktop can import sessions of other agents (`external-agent-import-sync-enabled` in `~/.codex/config.toml`): it copies Claude Code sessions into Codex rollouts, with the dialog only and every message stamped with the import time. These copies are skipped, because the originals are archived under their own tool; a copied thread that was continued in Codex is archived, with `conversation.meta.codex.imported` naming the original. `--codex-imports on` (stored with `--save`) archives the pure copies too; for manual runs it is `ocf export codex --include-imports`.
 
 The activity log and the app's log file are in the local state directory ("Log folder" in the app).
+
+**On a Linux server** (no desktop, e.g. agents driven by a web UI such as T3 Code): run `ocf sync` as a systemd user service of the user that runs the agents, and copy its archive into the shared one with rclone. Step-by-step guide, including rclone's Google login on a headless machine, updating and troubleshooting: [`docs/linux-server.md`](docs/linux-server.md). Templates: [`contrib/systemd/`](contrib/systemd/). In short:
+
+```bash
+git clone https://github.com/open-conversation-format/ocf-py.git ~/ocf-py && cd ~/ocf-py && uv sync --extra search
+```
+
+```bash
+.venv/bin/ocf sync --archive ~/ocf/archive --md ~/ocf/archive-md --url URL --tools claude-code-cli codex antigravity --save
+```
+
+```bash
+cp contrib/systemd/ocf-sync.service contrib/systemd/ocf-archive-push.* ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now ocf-sync
+```
+
+- The API key goes into `~/.config/ocf/ocf-sync.env` (`MEILI_MASTER_KEY=...`, mode 600, template `contrib/systemd/ocf-sync.env.example`): servers usually have no credential store.
+- `sudo loginctl enable-linger <user>` keeps the user's services running without a login session.
+- Activity: `journalctl --user -u ocf-sync -f` shows every line the app shows under "Activity"; `ocf sync --status` shows settings, machines and recent activity. The server also appears under "Machines" in the desktop apps.
+- Shared archive: `ocf-archive-push.timer` copies the local archive to the shared folders every 2 minutes (`rclone copy` to the remote `gdrive:`). Use **copy, never sync**: the shared folders hold the other machines' sessions too.
 
 **Manual run**, on any machine without `ocf sync`:
 

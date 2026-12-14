@@ -27,6 +27,7 @@ changes before we notice them in the wild.
 | **Codex CLI** | https://github.com/openai/codex | [Releases](https://github.com/openai/codex/releases) | Read the repo's `codex-rs/rollout/src/` (incl. `compression.rs`, `rollout_file_name.rs`) and `codex-rs/history/src/` (RolloutItem wire types) |
 | **Cursor IDE** | closed-source | [Changelog](https://cursor.com/changelog) — announces UI features but rarely storage-schema changes; expect to learn about DB changes from the reverse-engineering tools below |
 | **ChatGPT** | closed-source (the 2026 desktop app is the renamed Codex app) | [Release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes) | No local history; data only via the official export or the web client's `/backend-api` |
+| **Google Antigravity** (IDE, CLI `agy`, ACP harness) | closed-source; issues at https://github.com/google-antigravity/antigravity-cli | [Changelog](https://antigravity.google/changelog) - names storage fixes (CLI 1.5.22 kept canceled/interrupted steps, 1.5.26 fused JSON lines on full disk, 1.5.15 stopped deleting beyond 500 conversations) | [cli/conversations](https://antigravity.google/docs/cli/conversations/) (SQLite, `agy conversations list/clean/compact`, no export), [sdk/sessions](https://antigravity.google/docs/sdk/sessions/) (`app_data_dir`, `brain/<id>/`); no public schema ([#423](https://github.com/google-antigravity/antigravity-cli/issues/423)) |
 | **Anthropic SDK** (usage schema source) | https://github.com/anthropics/anthropic-sdk-python | [Releases](https://github.com/anthropics/anthropic-sdk-python/releases) — usage-block field additions land here first (e.g. `cache_read_input_tokens`) |
 
 ## cursor
@@ -262,6 +263,83 @@ Storage changes seen with Codex Desktop's bundled 0.163 (2026-10; the
 | --- | --- | --- |
 | **openai / codex** | https://github.com/openai/codex ([releases](https://github.com/openai/codex/releases), [commits](https://github.com/openai/codex/commits/main)) | Source of truth for the event schema. Check release notes when a new originator or event type appears. Rollout code lives under `codex-rs/core/src/rollout/`. |
 
+## antigravity
+
+Adapter: [`antigravity.py`](antigravity.py). Reads the brain transcript
+mirror (`transcript_full.jsonl`), not the protobuf `.db`; see "Storage"
+below for why and for what that misses.
+
+| Project | URL | Stars | Last reviewed | What it reads | Notable |
+| --- | --- | ---:| --- | --- | --- |
+| **kenn-io / agentsview** | https://github.com/kenn-io/agentsview ([issues](https://github.com/kenn-io/agentsview/issues), [commits](https://github.com/kenn-io/agentsview/commits/HEAD), [parser](https://github.com/kenn-io/agentsview/tree/HEAD/internal/parser)) | 6702 | 2026-12-14 | IDE `~/.gemini/antigravity`, CLI `antigravity-cli`, T3 Code `~/.t3/userdata/providers/antigravity`: `conversations/*.db` (`steps`, `gen_metadata`, `executor_metadata`), legacy AES `.pb`, `implicit/*.pb`, `brain/*/*.md`, `transcript.jsonl`, `conversation_summaries.db` (title, workspace, parent), `annotations/*.pbtxt`, `history.jsonl` | Most complete and most active. Hand-written protobuf wire walker with field constants (`internal/parser/antigravity*.go`); messages, tool calls, thinking, model, tokens. Uses the transcript only when there is no `.db`. First place to look when the `.db` format moves. |
+| **tenequm / pond** | https://github.com/tenequm/pond ([issues](https://github.com/tenequm/pond/issues), [commits](https://github.com/tenequm/pond/commits/HEAD)) | 115 | 2026-12-14 | `<GEMINI_HOME>/{antigravity-cli,antigravity-acp}/conversations/*.db` (all tables) plus the ACP `.meta` sidecar | Field numbers taken from the FileDescriptorProtos embedded in the agy 1.2.0 binary. Only project with an ACP fixture. Best format write-up: [docs/adapters/agy.md](https://github.com/tenequm/pond/blob/HEAD/docs/adapters/agy.md) (read the `.db` together with its `-wal`; `<USER_REQUEST>` wrappers exist only in the mirror; model names in `gen_metadata.response_model` / ACP `model_info.model_name`). |
+| **mjacobs / agy-reader** | https://github.com/mjacobs/agy-reader ([issues](https://github.com/mjacobs/agy-reader/issues), [commits](https://github.com/mjacobs/agy-reader/commits/HEAD)) | 21 | 2026-12-14 | CLI and IDE `.db`, legacy `.pb`; live fetch over the local language-server RPC; writes `<uuid>.trajectory.json` | Audited against every agy release with a schema sha256: [COMPATIBILITY.md](https://github.com/mjacobs/agy-reader/blob/HEAD/COMPATIBILITY.md) (agy 1.5.30, 2026-12-12) - the quickest "did the schema change?" check. Watcher covers T3 Code. `trajectory_meta.source`: 1 IDE, 17 CLI. |
+| **specstoryai / getspecstory** (SpecStory CLI) | https://github.com/specstoryai/getspecstory ([commits](https://github.com/specstoryai/getspecstory/commits/HEAD)) | 1395 | 2026-12-14 | `transcript_full.jsonl`, `history.jsonl`, `~/.gemini/config/projects/*.json` | Enum tables and pairing rules for the JSON mirror: [ANTIGRAVITY-FORMAT.md](https://github.com/specstoryai/getspecstory/blob/HEAD/specstory-cli/pkg/providers/antigravitycli/ANTIGRAVITY-FORMAT.md). Tool results follow the calling PLANNER_RESPONSE in order (no call ids); tool arguments in `transcript.jsonl` are JSON-encoded twice. Found the `.db` is what resume reads. |
+| **jazzyalex / agent-sessions** | https://github.com/jazzyalex/agent-sessions ([commits](https://github.com/jazzyalex/agent-sessions/commits/HEAD)) | 971 | 2026-12-14 | CLI `transcript.jsonl`, legacy `antigravity/brain/*/*.md` | Weekly format monitor and schema-drift fixture. [Local history guide](https://jazzyalex.github.io/agent-sessions/guides/antigravity-cli-local-history.html): `transcript.jsonl` clips long fields (`truncated_fields`), same record count as `transcript_full.jsonl`. Before ~2026-06-18 agy wrote only Markdown brain files ([design note](https://github.com/jazzyalex/agent-sessions/blob/HEAD/docs/superpowers/specs/2026-06-26-antigravity-cli-jsonl-migration-design.md)). |
+| **Dicklesworthstone / coding_agent_session_search** (cass) | https://github.com/Dicklesworthstone/coding_agent_session_search | 1352 | 2026-12-14 | `transcript.jsonl` only (finds the `.db`, does not parse it) | No protobuf. Takes the model from `<USER_SETTINGS_CHANGE>` ([connector source](https://docs.rs/crate/franken-agent-detection/latest/source/src/connectors/antigravity.rs)). |
+| **seanthegeek / doubleagent** | https://github.com/seanthegeek/doubleagent | 4 | 2026-12-14 | `.db` plus the brain mirror in `antigravity-cli`, `antigravity`, `antigravity-ide`, `antigravity-backup` | Mirror preference `transcript_full` > full chunks > `transcript` > chunks ([#87](https://github.com/seanthegeek/doubleagent/issues/87); also: token fields appear around CLI 1.2.16). |
+| **skillsynchq / txcript** | https://github.com/skillsynchq/txcript | 239 | 2026-12-14 | CLI `.db` | Field numbers observed at agy 1.0.16 ([format doc](https://docs.rs/crate/txcript/latest/source/docs/formats/antigravity.md)). Last push 2026-11-18. |
+| **tony / agentgrep** | https://github.com/tony/agentgrep | 9 | 2026-12-14 | `history.jsonl`, strings from the `.db`, `transcript_full`, `.pbtxt` titles | Records which files appeared in which agy version ([backend doc](https://agentgrep.org/backends/antigravity-cli/)). |
+| **jerrywu001 / cc-sessions-viewer** | https://github.com/jerrywu001/cc-sessions-viewer | 425 | 2026-12-14 | The larger of the brain `transcript*` files, plus `history.jsonl` | Claims no token fields (older format). Says both transcripts are rewritten at CHECKPOINT (unverified). |
+| **Opendray / opendray** | https://github.com/Opendray/opendray | 72 | 2026-12-14 | CLI `.db`, step types 14/15 only | Reverse-engineered: user text in field 19.2, prose in 20.3. |
+| **ag-donald / Antigravity-Database-Manager** | https://github.com/ag-donald/Antigravity-Database-Manager | 83 | 2026-12-14 | IDE `state.vscdb` (`antigravityUnifiedStateSync.trajectorySummaries`, `ChatSessionStore.index`), `agyhub_summaries_proto.pb`, `~/.gemini/antigravity-ide/conversations/` | Repair tool (writes). README documents IDE storage generations G1-G3 and per-OS paths. Last push 2026-10-29. |
+| **Michaelliv / antigravity-prompts** | https://github.com/Michaelliv/antigravity-prompts | 6 | 2026-12-14 | Not a reader | [cortex.proto](https://github.com/Michaelliv/antigravity-prompts/blob/HEAD/protos/third_party/jetski/cortex_pb/cortex.proto) extracted from IDE language server 1.23.2: the full step-type / source / status enums. |
+| **neo1027144-creator / antigravity-history**, **arashz / antigravity_decryptor** | https://github.com/neo1027144-creator/antigravity-history, https://github.com/arashz/antigravity_decryptor | 46, 11 | 2026-12-14 | Running IDE's language-server API; legacy AES `.pb` (needs the key) | (stale 2026-12: last pushes 2026-05-04 and 2025-12-19). agentsview ported the decryptor. |
+
+Also seen, not reviewed (0-5 stars): winters27/google-antigravity-export
+(language-server RPC `GetCascadeTrajectorySteps`, stale),
+WesleyXuZzz/agy-conversation-export (`brain` `transcript_full`),
+M7mdJs/antigravity-chat-manger, husseinjahan/antigravity-export,
+kamusis/antigravity-sync, mehdawimohamed/antigravity-conversation-exporter.
+Token-usage only: ItsJazii/pane, tokstat (read `gen_metadata`).
+
+**Storage (observed 2026-12-14 on agy under T3 Code, ACP, Linux):**
+- Data dir per harness: `~/.gemini/antigravity` (IDE / SDK default
+  `app_data_dir`), `~/.gemini/antigravity-cli`, `~/.gemini/antigravity-ide`,
+  `<GEMINI_HOME>/antigravity-acp`; T3 Code runs agy with its own home:
+  `~/.t3/userdata/providers/antigravity/<hash>/antigravity-acp/`.
+- `brain/<uuid>/.system_generated/logs/transcript_full.jsonl`: one JSON
+  object per step: `step_index`, `source`, `type`, `status`, `created_at`,
+  `content`, and on model steps `model`, `input_tokens`,
+  `cache_read_tokens`, `output_tokens`, `thinking`, `tool_calls`
+  (`[{name, args}]`), on command results `exit_code`. `transcript.jsonl`
+  is the clipped variant (`truncated_fields`); `chunks/transcript*/00000000.jsonl`
+  were byte-identical copies here.
+- Seen step kinds: `USER_EXPLICIT/USER_INPUT`, `MODEL/PLANNER_RESPONSE`
+  (text, `thinking`, `tool_calls`), `MODEL/GENERIC` (tool results: under
+  ACP most tools are wrapped as GENERIC; content starts with
+  `Created At: ... Completed At: ...`), `SYSTEM/SYSTEM_MESSAGE`. The full
+  enum (about 130 types: CODE_ACTION, VIEW_FILE, RUN_COMMAND, MCP_TOOL,
+  browser steps, CHECKPOINT, ...) is in the cortex.proto above.
+- Harness wrappers live only in the mirror: a user step's `content` is
+  `<USER_REQUEST>` (with `<t3_code_instructions>`, `<user_request>` = the
+  typed text, `<runtime_info>`) plus `<ADDITIONAL_METADATA>` and
+  `<USER_SETTINGS_CHANGE>`. The adapter keeps it verbatim (it is what the
+  model received, like Codex's preamble); `<user_request>` only feeds the
+  fallback title. Why T3 Code's ~6 KB `<t3_code_instructions>` show up
+  in many user turns (checked in pingdotgg/t3code `main`, 2026-12-14):
+  ACP v1 has no system/developer prompt field, so T3 puts its notes on
+  the prompt (`t3AcpPromptWithInstructions` in
+  `packages/provider-core/src/server/orchestrationInstructions.ts`: "inject
+  context on first prompt and tool/mode changes"). Which notes were
+  delivered is kept in memory per agy runtime only
+  (`promptInstructionStates` in `packages/provider-acp/src/server/adapter.ts`)
+  and reset on every new runtime, session replacement or compaction.
+  T3 closes an idle agy session after about two minutes (`session/close`)
+  and resumes it with a new process on the next message, so every pause
+  resends the block, although the resumed history still holds it. The
+  mode-independent parts could ride on agy's `systemPrompt.append` ACP
+  extension, which T3 uses only for its pull-request linking note.
+- `conversations/<uuid>.db`: the store of record (SQLite, protobuf
+  blobs: `steps`, `gen_metadata`, `executor_metadata`, `trajectory_meta`,
+  ...). Not read yet: it holds what the mirror can lose (older CLI
+  versions dropped canceled/interrupted steps) and exact tool call ids.
+- `conversation_summaries.db` (`conversation_summaries`: title, preview,
+  step_count, last_modified_time, workspace_uris, parent_conversation_id,
+  ...) and `annotations/<uuid>.pbtxt` (`title:"..."`): titles and
+  workspace. The summaries table can lag behind or lose rows (pond saw
+  1 row for 6 conversations); the annotation is the fallback.
+
 ## How to update this file
 
 Recurring format-check (do this maybe once a month, or after a Cursor /
@@ -285,6 +363,11 @@ Claude Code update lands on your machine):
    Cursor schema break we haven't seen yet?
 3. **Re-run repo search** for `cursor chat export`, `cursor history`,
    `cursor-mcp` on GitHub to see if anything new with traction appeared.
+   For Antigravity: `antigravity history`, `antigravity export`, `agy
+   transcript`, `conversation_summaries.db`; then check agy-reader's
+   COMPATIBILITY.md (schema hash per agy release), pond's `agy.md`,
+   agentsview's `internal/parser/antigravity*.go` and the official
+   changelog.
 4. **Update timestamps.** Set the **Last reviewed** column to today's
    date on any row you actually re-read.
 5. **Prune stale entries.** If a row's tool went stale (no commit in

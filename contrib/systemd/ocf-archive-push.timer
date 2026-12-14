@@ -1,0 +1,9 @@
+[Unit]
+Description=OCF Sync - copy this machine's archive to Google Drive every 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

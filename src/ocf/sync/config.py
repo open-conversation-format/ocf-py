@@ -18,6 +18,7 @@ DEFAULT_TOOLS: tuple[str, ...] = (
     "claude-cowork-app",
     "codex",
     "cursor",
+    "antigravity",
 )
 """Tools synced by default. ChatGPT and claude.ai come as downloaded
 ZIP exports and stay a manual ``ocf export`` step."""

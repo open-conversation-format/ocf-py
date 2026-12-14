@@ -1,0 +1,27 @@
+# systemd user service for OCF Sync (Linux servers, no desktop).
+# Full guide: docs/linux-server.md
+#
+# Install for the user that runs the coding agents:
+#   mkdir -p ~/.config/systemd/user
+#   cp contrib/systemd/ocf-sync.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now ocf-sync
+#   sudo loginctl enable-linger $USER     # run without a login session
+# Activity: journalctl --user -u ocf-sync -f    Status: ocf sync --status
+
+[Unit]
+Description=OCF Sync - archive AI sessions (export, Markdown, search index)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ocf-py
+# MEILI_MASTER_KEY=... (mode 600); without it indexing is skipped and caught up later
+EnvironmentFile=-%h/.config/ocf/ocf-sync.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/ocf-py/.venv/bin/ocf sync
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

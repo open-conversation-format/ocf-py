@@ -242,8 +242,17 @@ def set_autostart(enabled: bool) -> Path:
     return link
 
 
-def autostart_enabled() -> bool:
-    return sys.platform == "win32" and (startup_dir() / AUTOSTART_NAME).exists()
+def autostart_enabled() -> str:
+    """How OCF Sync starts with the system, or "" if it does not.
+
+    Windows: the Startup-folder shortcut of ``ocf app``. Linux: an
+    enabled systemd user unit ``ocf-sync.service``.
+    """
+    if sys.platform == "win32":
+        return "Startup folder (ocf app)" if (startup_dir() / AUTOSTART_NAME).exists() else ""
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    wants = config_home / "systemd" / "user" / "default.target.wants" / "ocf-sync.service"
+    return "systemd user service ocf-sync" if wants.exists() else ""
 
 
 __all__ = [
